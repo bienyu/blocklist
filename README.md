@@ -4,7 +4,7 @@ A pipeline for generating a blocklist (ads, malware, etc.) from various sources.
 
 ## How it works
 
-The pipeline consists of 6 steps (scripts 1 through 6) that are run by `0.blocklist.py`:
+The pipeline consists of 7 steps (scripts 1 through 7) that are run by `0.blocklist.py`:
 
 1. **download_source.py**: Downloads URLs listed in the source files (in `src/` directory) into the `raw/` directory.
 2. **remove_IP.py**: Removes IP addresses from the downloaded files.
@@ -12,6 +12,7 @@ The pipeline consists of 6 steps (scripts 1 through 6) that are run by `0.blockl
 4. **adblock.py**: Extracts domains in adblock format.
 5. **combine_files.py**: Combines all processed files into one.
 6. **remove_single_host.py**: Removes single-word hosts (likely localhost, etc.).
+7. **blocklist.py**: Create a single blocklist file.
 
 ## Source files
 

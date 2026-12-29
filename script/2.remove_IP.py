@@ -1,36 +1,51 @@
 #!/usr/bin/env python3
-import re, os
+import re
+from pathlib import Path
 
-def extract_domains(input_file, output_file):
-    domain_pattern_1 = re.compile(r'^0\.0\.0\.0\s+([\w.-]+)')  # Matches "0.0.0.0 domain.com"
-    domain_pattern_2 = re.compile(r'^127\.0\.0\.1\s+([\w.-]+)')  # Matches "127.0.0.1 domain.com"
-    extracted_domains = []
+HOST_LINE_RE = re.compile(r"^(?:0\.0\.0\.0|127\.0\.0\.1)\s+([^\s#]+)")
+DOMAIN_RE = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
 
-    with open(input_file, 'r', encoding='utf-8', errors='replace') as infile:
+
+def extract_domains(input_file: Path, output_file: Path):
+    domains = []
+    with input_file.open("r", encoding="utf-8", errors="ignore") as infile:
         for line in infile:
             line = line.strip()
-            if line.startswith('#') or not line:  # Skip comments and empty lines
+            if not line or line.startswith("#"):
                 continue
-            match_1 = domain_pattern_1.match(line)
-            if match_1:
-                extracted_domains.append(match_1.group(1).replace('*',''))  # Extract domain
-            match_2 = domain_pattern_2.match(line)
-            if match_2:
-                extracted_domains.append(match_2.group(1).replace('*',''))  # Extract domain
+            match = HOST_LINE_RE.match(line)
+            if not match:
+                continue
+            domain = match.group(1).lower().lstrip("*.").rstrip(".")
+            if domain in ("localhost", "localhost.localdomain", "local", "broadcasthost"):
+                continue
+            if DOMAIN_RE.match(domain):
+                domains.append(domain)
 
-    with open(output_file, 'w', encoding='utf-8') as outfile:
-        outfile.write('\n'.join(extracted_domains))
+    output_file.write_text(
+        "\n".join(domains) + ("\n" if domains else ""),
+        encoding="utf-8",
+    )
 
-    print(f"Extracted {len(extracted_domains)} domains to {output_file}")
 
-# Input and output file paths
+def main():
+    raw_dir = Path("../raw/blocklist/hosts")
+    out_dir = Path("../processed/blocklist")
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-for hosts_file in os.listdir('../raw/blocklist/hosts'):
-    input_file = f'../raw/blocklist/hosts/{hosts_file}'
-    output_file = f'../processed/blocklist/domains_only_{hosts_file}.txt'
-    extract_domains(input_file, output_file)
+    if not raw_dir.exists():
+        print(f"Skip: {raw_dir} not found")
+        return
 
-# for hosts_file in os.listdir('../raw/allowlist/hosts'):
-#     input_file = f'../raw/allowlist/hosts/{hosts_file}'
-#     output_file = f'../processed/allowlist/domains_only_{hosts_file}.txt'
-#     extract_domains(input_file, output_file)
+    for input_file in sorted(raw_dir.iterdir()):
+        if not input_file.is_file():
+            continue
+        output_file = out_dir / f"domains_only_{input_file.name}.txt"
+        extract_domains(input_file, output_file)
+        print(f"OK   {output_file.name}")
+
+
+if __name__ == "__main__":
+    main()

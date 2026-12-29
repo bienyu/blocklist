@@ -1,30 +1,45 @@
 #!/usr/bin/env python3
-import os
+import re
+from pathlib import Path
 
-def extract_domains(input_file, output_file):
-    extracted_domains = []
+DOMAIN_RE = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
 
-    with open(input_file, 'r', encoding='utf-8', errors='replace') as infile:
-        for line in infile:
-            line = line.strip()
-            
-            if line.startswith('#') or line.startswith('//') or not line:  # Skip comments and empty lines
-                continue
-            domain = line.split()[0].replace('*','')  # Extract the first part of the line (the domain)
-            extracted_domains.append(domain)
 
-    with open(output_file, 'w', encoding='utf-8') as outfile:
-        outfile.write('\n'.join(extracted_domains))
+def extract_domain(line: str) -> str | None:
+    line = line.strip()
+    if not line or line.startswith(("#", "//", "!")):
+        return None
+    token = line.split()[0].lower()
+    if token.startswith("*."):
+        token = token[2:]
+    token = token.rstrip(".")
+    if DOMAIN_RE.match(token):
+        return token
+    return None
 
-    print(f"Extracted {len(extracted_domains)} domains to {output_file}")
 
-# Input and output file paths
-for hosts_file in os.listdir('../raw/blocklist/plain'):
-    input_file = f'../raw/blocklist/plain/{hosts_file}'
-    output_file = f'../processed/blocklist/domains_only_{hosts_file}.txt'
-    extract_domains(input_file, output_file)
+def process_kind(kind: str):
+    raw_dir = Path(f"../raw/{kind}/plain")
+    out_dir = Path(f"../processed/{kind}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if not raw_dir.exists():
+        return
 
-for hosts_file in os.listdir('../raw/allowlist/plain'):
-    input_file = f'../raw/allowlist/plain/{hosts_file}'
-    output_file = f'../processed/allowlist/domains_only_{hosts_file}.txt'
-    extract_domains(input_file, output_file)
+    for file_path in sorted(raw_dir.iterdir()):
+        if not file_path.is_file():
+            continue
+        domains = []
+        with file_path.open("r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                domain = extract_domain(line)
+                if domain:
+                    domains.append(domain)
+        out_file = out_dir / f"domains_only_{file_path.name}.txt"
+        out_file.write_text("\n".join(domains) + ("\n" if domains else ""), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    process_kind("blocklist")
+    process_kind("allowlist")

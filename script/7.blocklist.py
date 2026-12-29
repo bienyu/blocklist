@@ -1,34 +1,41 @@
 #!/usr/bin/env python3
+from pathlib import Path
 
-def remove_lines(file1_path, file2_path, output_path):
-    """Removes lines from file1 that are present in file2 and writes the result to a new file."""
-    try:
-        with open(file1_path, 'r', encoding='utf-8', errors='replace') as file1, open(file2_path, 'r', encoding='utf-8', errors='replace') as file2:
-            file1_lines = file1.readlines()
-            file2_lines = file2.readlines()
 
-        unique_lines = [line for line in file1_lines if line not in file2_lines]
+def load_domains(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    domains = set()
+    with path.open("r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            d = line.strip().lower()
+            if d and not d.startswith(("#", "//")):
+                domains.add(d)
+    return domains
 
-        with open(output_path, 'w', encoding='utf-8') as output_file:
-            output_file.writelines(unique_lines)
-        
-        return True
-    
-    except FileNotFoundError:
-        return False
 
-# Example usage
-file1_path = '../combined/blocklist.txt'
-file2_path = '../combined/allowlist.txt'
-output_path = '../blocklist.txt'
+def main():
+    blocklist_path = Path("../combined/blocklist.txt")
+    allowlist_path = Path("../combined/allowlist.txt")
+    output_dir = Path("../output")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "blocklist.txt"
 
-# Create dummy files for the example
-# with open(file1_path, 'w') as f:
-#     f.write("line 1\nline 2\nline 3\nline 4\n")
-# with open(file2_path, 'w') as f:
-#     f.write("line 2\nline 4\n")
+    block_domains = load_domains(blocklist_path)
+    allow_domains = load_domains(allowlist_path)
+    final_domains = sorted(block_domains - allow_domains)
 
-if remove_lines(file1_path, file2_path, output_path):
-    print(f"Lines removed and saved to {output_path}")
-else:
-    print("One or both input files not found.")
+    output_path.write_text(
+        "\n".join(final_domains) + ("\n" if final_domains else ""),
+        encoding="utf-8",
+    )
+    print(
+        f"Blocklist: {len(block_domains):,} | "
+        f"Allowlist: {len(allow_domains):,} | "
+        f"Removed: {len(block_domains & allow_domains):,} | "
+        f"Final: {len(final_domains):,} -> {output_path}"
+    )
+
+
+if __name__ == "__main__":
+    main()

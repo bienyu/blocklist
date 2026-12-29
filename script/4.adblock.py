@@ -1,33 +1,80 @@
 #!/usr/bin/env python3
-import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
 
-def extract_domains(input_file, output_file):
-    extracted_domains = []
+DOMAIN_RE = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
 
-    with open(input_file, 'r', encoding='utf-8', errors='replace') as infile:
-        for line in infile:
-            line = line.strip()
-            if line.startswith('!') or line.startswith('[') or not line:  # Skip comments, metadata, and empty lines
-                continue
-            if line.startswith('||'):  # Adblock-style domain rule
-                domain = line.split('^')[0][2:].replace('*','')  # Extract domain after '||' and before '^'
-                extracted_domains.append(domain)
-            elif line.startswith('##[href^="http://') or line.startswith('##[href^="https://'):  # CSS rules
-                domain = line.split('"')[1].replace('http://', '').replace('https://', '').split('/')[0].replace('*','')
-                extracted_domains.append(domain)
 
-    with open(output_file, 'w', encoding='utf-8') as outfile:
-        outfile.write('\n'.join(extracted_domains))
+def clean_domain(candidate: str) -> str | None:
+    candidate = candidate.strip().lower()
+    if candidate.startswith("*."):
+        candidate = candidate[2:]
+    candidate = candidate.rstrip(".")
+    if DOMAIN_RE.match(candidate):
+        return candidate
+    return None
 
-    print(f"Extracted {len(extracted_domains)} domains to {output_file}")
 
-# Input and output file paths
-for hosts_file in os.listdir('../raw/blocklist/adguard'):
-    input_file = f'../raw/blocklist/adguard/{hosts_file}'
-    output_file = f'../processed/blocklist/domains_only_{hosts_file}.txt'
-    extract_domains(input_file, output_file)
+def parse_adblock_line(line: str, is_allowlist: bool) -> str | None:
+    line = line.strip()
+    if not line or line.startswith(("!", "[")):
+        return None
 
-for hosts_file in os.listdir('../raw/allowlist/adguard'):
-    input_file = f'../raw/allowlist/adguard/{hosts_file}'
-    output_file = f'../processed/allowlist/domains_only_{hosts_file}.txt'
-    extract_domains(input_file, output_file)
+    # Abaikan rule cosmetic/element hiding kecuali href blocklist
+    if "##" in line:
+        if is_allowlist:
+            return None
+        match = re.search(r'##\[href\^="(https?://[^"]+)"', line)
+        if match:
+            host = urlparse(match.group(1)).hostname
+            return clean_domain(host) if host else None
+        return None
+
+    if is_allowlist:
+        if not line.startswith("@@||"):
+            return None
+        body = line[4:]
+    else:
+        if line.startswith("@@"):
+            return None
+        if not line.startswith("||"):
+            return None
+        body = line[2:]
+
+    # Ambil bagian sebelum ^ atau $
+    target = re.split(r"[\^$]", body, maxsplit=1)[0]
+
+    # Lewati rule path-specific (contoh: ||example.com/ads^) agar tidak overblock
+    if "/" in target or "*" in target or ":" in target:
+        return None
+
+    return clean_domain(target)
+
+
+def process_kind(kind: str):
+    is_allowlist = kind == "allowlist"
+    raw_dir = Path(f"../raw/{kind}/adguard")
+    out_dir = Path(f"../processed/{kind}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if not raw_dir.exists():
+        return
+
+    for file_path in sorted(raw_dir.iterdir()):
+        if not file_path.is_file():
+            continue
+        domains = []
+        with file_path.open("r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                domain = parse_adblock_line(line, is_allowlist=is_allowlist)
+                if domain:
+                    domains.append(domain)
+        out_file = out_dir / f"domains_only_{file_path.name}.txt"
+        out_file.write_text("\n".join(domains) + ("\n" if domains else ""), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    process_kind("blocklist")
+    process_kind("allowlist")

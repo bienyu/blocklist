@@ -11,7 +11,6 @@ Examples:
 """
 
 import argparse
-import codecs
 import os
 from pathlib import Path
 
@@ -31,10 +30,10 @@ def should_keep_line(line: str) -> bool:
 def clean_file(input_path: Path, output_path: Path) -> int:
     kept = 0
     removed = 0
-    with codecs.open(input_path, 'r', encoding='utf-8', errors='replace') as infile:
+    with open(input_path, 'r', encoding='utf-8', errors='replace') as infile:
         lines = infile.readlines()
 
-    with codecs.open(output_path, 'w', encoding='utf-8') as outfile:
+    with open(output_path, 'w', encoding='utf-8') as outfile:
         for line in lines:
             if should_keep_line(line):
                 outfile.write(line)

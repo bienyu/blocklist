@@ -1,32 +1,48 @@
 #!/usr/bin/env python3
-import requests, os
+import re
+from pathlib import Path
+import requests
 
-for wh_file in os.listdir('../src/allowlist'):
-    if wh_file == 'do_not_download': continue
-    allowlist_file = open(f'../src/allowlist/{wh_file}', 'r')
-    for a in allowlist_file:
-        url = a.strip()  # Remove any leading/trailing whitespace
-        filename = url[8:].replace('/', '_')  # Create a safe filename
-        try:
-            response = requests.get(url)
-            response.raise_for_status()  # Raise an error for bad responses (4xx or 5xx)
-            with open(f'../raw/allowlist/{wh_file}/{filename}', 'wb') as file:  # Save content to a file
-                file.write(response.content)
-            print(f"Downloaded: {url} -> downloads/{filename}")
-        except requests.RequestException as e:
-            print(f"Failed to download {url}: {e}")
+INVALID_CHARS = re.compile(r'[\\/*?:"<>|]')
+TIMEOUT = 30
 
-for bl_file in os.listdir('../src/blocklist'):
-    if bl_file == 'do_not_download': continue
-    blocklist_file = open(f'../src/blocklist/{bl_file}', 'r')
-    for b in blocklist_file:
-        url = b.strip()  # Remove any leading/trailing whitespace
-        filename = url[8:].replace('/', '_')  # Create a safe filename
-        try:
-            response = requests.get(url)
-            response.raise_for_status()  # Raise an error for bad responses (4xx or 5xx)
-            with open(f'../raw/blocklist/{bl_file}/{filename}', 'wb') as file:  # Save content to a file
-                file.write(response.content)
-            print(f"Downloaded: {url} -> downloads/{filename}")
-        except requests.RequestException as e:
-            print(f"Failed to download {url}: {e}")
+
+def url_to_filename(url: str) -> str:
+    clean = re.sub(r"^https?://", "", url.strip())
+    return INVALID_CHARS.sub("_", clean)
+
+
+def download_group(kind: str):
+    src_dir = Path(f"../src/{kind}")
+    if not src_dir.exists():
+        print(f"Skip: {src_dir} not found")
+        return
+
+    for list_file in sorted(src_dir.iterdir()):
+        if not list_file.is_file() or list_file.name == "do_not_download":
+            continue
+
+        out_dir = Path(f"../raw/{kind}/{list_file.name}")
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        urls = [
+            line.strip()
+            for line in list_file.read_text(encoding="utf-8", errors="ignore").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+
+        for url in urls:
+            filename = url_to_filename(url)
+            dest = out_dir / filename
+            try:
+                resp = requests.get(url, timeout=TIMEOUT)
+                resp.raise_for_status()
+                dest.write_bytes(resp.content)
+                print(f"OK   [{kind}/{list_file.name}] {url}")
+            except requests.RequestException as exc:
+                print(f"FAIL [{kind}/{list_file.name}] {url} -> {exc}")
+
+
+if __name__ == "__main__":
+    download_group("allowlist")
+    download_group("blocklist")

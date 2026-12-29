@@ -1,26 +1,36 @@
 #!/usr/bin/env python3
-import os
+from pathlib import Path
 
-def combine_and_remove_duplicates(directory, output_file):
-    """Combines all .txt files in a directory, removes duplicates, and saves to a new file."""
+
+def combine_and_remove_duplicates(directory_path: Path, output_file: Path):
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    if not directory_path.exists():
+        print(f"Skip: {directory_path} not found")
+        return
+
     unique_lines = set()
-    
-    for filename in os.listdir(directory):
-        if filename.endswith(".txt"):
-            filepath = os.path.join(directory, filename)
-            with open(filepath, 'r', encoding='utf-8', errors='replace') as file:
-                for line in file:
-                    unique_lines.add(line.strip())
-    
-    with open(output_file, 'w', encoding='utf-8') as outfile:
-        for line in sorted(unique_lines):
-            outfile.write(line + '\n')
+    for file_path in sorted(directory_path.glob("*.txt")):
+        with file_path.open("r", encoding="utf-8", errors="ignore") as infile:
+            for line in infile:
+                entry = line.strip().lower()
+                if entry and not entry.startswith(("#", "//")):
+                    unique_lines.add(entry)
 
-# Example Usage
-directory_path = '../processed/blocklist'
-output_filepath = '../combined/blocklist.txt'
-combine_and_remove_duplicates(directory_path, output_filepath)
+    sorted_lines = sorted(unique_lines)
+    output_file.write_text(
+        "\n".join(sorted_lines) + ("\n" if sorted_lines else ""),
+        encoding="utf-8",
+    )
+    print(f"OK   {output_file} ({len(sorted_lines):,} unique domains)")
 
-directory_path = '../processed/allowlist'
-output_filepath = '../combined/allowlist.txt'
-combine_and_remove_duplicates(directory_path, output_filepath)
+
+def main():
+    for kind in ("blocklist", "allowlist"):
+        combine_and_remove_duplicates(
+            Path(f"../processed/{kind}"),
+            Path(f"../combined/{kind}.txt"),
+        )
+
+
+if __name__ == "__main__":
+    main()
